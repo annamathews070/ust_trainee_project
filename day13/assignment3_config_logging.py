@@ -7,19 +7,19 @@ from dotenv import load_dotenv
 
 from gradebook import parse_line
 
-# .gitignore matches .env on lines 8-9 (.env and .env.*) while keeping .env.example on line 10.
+# .gitignore ignores .env and .env.* (lines 8-9) and keeps .env.example (line 10).
 load_dotenv(Path(__file__).parent / '.env')
 
 ID_PATTERN = re.compile(r'^T-\d{4}$')
 
 
 def is_valid_id(tid: str) -> bool:
-    """Check whether tid matches the T-#### format."""
+    """Return True if tid matches T-####."""
     return ID_PATTERN.match(tid) is not None
 
 
 def extract_ids(text: str) -> list[str]:
-    """Find all T-#### IDs inside text."""
+    """Return all T-#### IDs found in text."""
     return re.findall(r'\bT-\d{4}\b', text)
 
 
@@ -28,26 +28,23 @@ def redact(text: str) -> str:
     return re.sub(r'\b(T-)\d{4}\b', r'\1****', text)
 
 
-def setup_logger(log_level_name: str) -> logging.Logger:
-    """Create a logger with a console handler and a DEBUG file handler."""
-    logger = logging.getLogger('day13.assignment3')
+def setup_logger(level_name: str) -> logging.Logger:
+    """Set up a logger writing to console (from .env) and run.log (DEBUG)."""
+    logger = logging.getLogger(__name__)
     logger.setLevel(logging.DEBUG)
 
-    console_level = getattr(logging, log_level_name.upper(), logging.INFO)
     console = logging.StreamHandler()
-    console.setLevel(console_level)
-
-    log_path = Path(__file__).parent / 'run.log'
-    file_handler = logging.FileHandler(log_path)
-    file_handler.setLevel(logging.DEBUG)
-
-    console_fmt = logging.Formatter('%(asctime)s %(levelname)-8s %(name)s: %(message)s')
-    # Stretch: include %(funcName)s and %(lineno)d in the file log format.
-    file_fmt = logging.Formatter(
-        '%(asctime)s %(levelname)-8s %(name)s [%(funcName)s:%(lineno)d]: %(message)s'
+    console.setLevel(getattr(logging, level_name.upper(), logging.INFO))
+    console.setFormatter(
+        logging.Formatter('%(asctime)s %(levelname)-8s %(name)s: %(message)s')
     )
-    console.setFormatter(console_fmt)
-    file_handler.setFormatter(file_fmt)
+
+    file_handler = logging.FileHandler(Path(__file__).parent / 'run.log')
+    file_handler.setLevel(logging.DEBUG)
+    # Stretch: include %(funcName)s and %(lineno)d in the file format.
+    file_handler.setFormatter(
+        logging.Formatter('%(asctime)s %(levelname)-8s %(name)s [%(funcName)s:%(lineno)d]: %(message)s')
+    )
 
     logger.addHandler(console)
     logger.addHandler(file_handler)
@@ -56,30 +53,29 @@ def setup_logger(log_level_name: str) -> logging.Logger:
 
 def main() -> None:
     data_dir = Path(os.environ.get('DATA_DIR', 'data'))
-    log_level = os.environ.get('LOG_LEVEL', 'INFO')
-    log = setup_logger(log_level)
+    log = setup_logger(os.environ.get('LOG_LEVEL', 'INFO'))
 
     for tid in ['T-1041', 'T-9', 'XT-1041', 'T-10411']:
-        log.debug('validating %s -> %s', tid, is_valid_id(tid))
+        log.debug('id check %s -> %s', tid, is_valid_id(tid))
 
     sample = 'T-1041 passed, T-2210 failed'
-    found = extract_ids(sample)
+    ids = extract_ids(sample)
     masked = redact(sample)
 
-    # Emit one message at each of the five levels
-    log.debug('data directory is %s', data_dir)
-    log.info('extracted=%s | redacted=%s', found, masked)
-    log.warning('some sample IDs failed validation')
-    log.error('sample error level message')
-    log.critical('sample critical level message')
+    # All five log levels
+    log.debug('data dir: %s', data_dir)
+    log.info('extracted=%s | redacted=%s', ids, masked)
+    log.warning('invalid IDs were skipped')
+    log.error('sample error message')
+    log.critical('sample critical message')
 
-    # Catch a planted parsing failure and log its traceback
+    # Planted parsing error logged with traceback
     try:
         parse_line('alice-92')
     except ValueError:
-        log.exception('failed to parse record')
+        log.exception('could not parse record')
 
-    log.info('program continued after error')
+    log.info('program kept running after error')
 
 
 if __name__ == '__main__':
@@ -89,43 +85,40 @@ if __name__ == '__main__':
 # Console outputs (run twice with no code changes, only LOG_LEVEL in .env):
 #
 # Run 1 (LOG_LEVEL=INFO):
-# 2026-12-01 10:27:22,066 INFO     day13.assignment3: extracted=['T-1041', 'T-2210'] | redacted=T-**** passed, T-**** failed
-# 2026-12-01 10:27:22,066 WARNING  day13.assignment3: some sample IDs failed validation
-# 2026-12-01 10:27:22,066 ERROR    day13.assignment3: sample error level message
-# 2026-12-01 10:27:22,068 CRITICAL day13.assignment3: sample critical level message
-# 2026-12-01 10:27:22,068 ERROR    day13.assignment3: failed to parse record
+# 2026-12-01 11:13:18,688 INFO     __main__: extracted=['T-1041', 'T-2210'] | redacted=T-**** passed, T-**** failed
+# 2026-12-01 11:13:18,688 WARNING  __main__: invalid IDs were skipped
+# 2026-12-01 11:13:18,688 ERROR    __main__: sample error message
+# 2026-12-01 11:13:18,688 CRITICAL __main__: sample critical message
+# 2026-12-01 11:13:18,689 ERROR    __main__: could not parse record
 # Traceback (most recent call last):
 #   ...
-# ValueError: Expected 'name:score', got 'alice-92'
-# 2026-12-01 10:27:22,074 INFO     day13.assignment3: program continued after error
+# ValueError: expected name:score, got alice-92
+# 2026-12-01 11:13:18,696 INFO     __main__: program kept running after error
 #
 # Run 2 (LOG_LEVEL=DEBUG):
-# 2026-12-01 10:27:22,204 DEBUG    day13.assignment3: validating T-1041 -> True
-# 2026-12-01 10:27:22,204 DEBUG    day13.assignment3: validating T-9 -> False
-# 2026-12-01 10:27:22,204 DEBUG    day13.assignment3: validating XT-1041 -> False
-# 2026-12-01 10:27:22,204 DEBUG    day13.assignment3: validating T-10411 -> False
-# 2026-12-01 10:27:22,204 DEBUG    day13.assignment3: data directory is data
-# 2026-12-01 10:27:22,204 INFO     day13.assignment3: extracted=['T-1041', 'T-2210'] | redacted=T-**** passed, T-**** failed
-# 2026-12-01 10:27:22,204 WARNING  day13.assignment3: some sample IDs failed validation
-# 2026-12-01 10:27:22,204 ERROR    day13.assignment3: sample error level message
-# 2026-12-01 10:27:22,204 CRITICAL day13.assignment3: sample critical level message
-# 2026-12-01 10:27:22,204 ERROR    day13.assignment3: failed to parse record
+# 2026-12-01 11:13:18,853 DEBUG    __main__: id check T-1041 -> True
+# 2026-12-01 11:13:18,853 DEBUG    __main__: id check T-9 -> False
+# 2026-12-01 11:13:18,853 DEBUG    __main__: id check XT-1041 -> False
+# 2026-12-01 11:13:18,853 DEBUG    __main__: id check T-10411 -> False
+# 2026-12-01 11:13:18,853 DEBUG    __main__: data dir: data
+# 2026-12-01 11:13:18,853 INFO     __main__: extracted=['T-1041', 'T-2210'] | redacted=T-**** passed, T-**** failed
+# 2026-12-01 11:13:18,853 WARNING  __main__: invalid IDs were skipped
+# 2026-12-01 11:13:18,853 ERROR    __main__: sample error message
+# 2026-12-01 11:13:18,853 CRITICAL __main__: sample critical message
+# 2026-12-01 11:13:18,854 ERROR    __main__: could not parse record
 # Traceback (most recent call last):
 #   ...
-# ValueError: Expected 'name:score', got 'alice-92'
-# 2026-12-01 10:27:22,209 INFO     day13.assignment3: program continued after error
+# ValueError: expected name:score, got alice-92
+# 2026-12-01 11:13:18,859 INFO     __main__: program kept running after error
 #
-# run.log check:
-# Opened day13/run.log and confirmed DEBUG entries (with [main:63], [main:70]) and the
-# full ValueError traceback from log.exception() were saved while the program continued.
+# Checked run.log: DEBUG lines (with [main:59], [main:66]) and the full ValueError
+# traceback from log.exception() are saved there while the script kept running.
 #
-# Stretch note:
-# Lazy %-style logging like log.debug('x %s', v) skips string formatting completely
-# when DEBUG is filtered out, whereas an f-string builds the string every single time.
+# Stretch:
+# log.debug('x %s', v) only formats the string if DEBUG is actually enabled.
+# f-strings evaluate before log.debug() is even called, wasting work when muted.
 #
 # Reflection:
-# Your program misbehaved at a client site yesterday and nobody was watching the console.
-# Explain, concretely, how today's logging setup changes what happens next.
-# Because FileHandler writes DEBUG logs and full log.exception() tracebacks to run.log
-# with timestamps, function names, and line numbers, we can open run.log today and see
-# the exact inputs and stack trace from the failure instead of guessing.
+# Because FileHandler writes DEBUG messages and full log.exception() tracebacks
+# to run.log even when nobody is watching the console, we can open run.log after
+# an issue at a client site and see the exact inputs and traceback right away.

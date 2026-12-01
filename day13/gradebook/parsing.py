@@ -2,24 +2,23 @@ PASS_MARK = 60
 
 
 def parse_line(raw: str) -> tuple[str, int]:
-    """Parse a 'name:score' string into (Name, score)."""
+    """Split a 'name:score' line into (Name, score)."""
     if ':' not in raw:
-        raise ValueError(f"Expected 'name:score', got {raw!r}")
+        raise ValueError(f'expected name:score, got {raw}')
 
-    name_part, score_part = raw.split(':', maxsplit=1)
-    name = name_part.strip().title()
+    name, score_text = raw.split(':', 1)
+    name = name.strip().title()
     if not name:
-        raise ValueError(f"Missing name in {raw!r}")
+        raise ValueError('name cannot be empty')
 
-    score = int(score_part.strip())
+    score = int(score_text.strip())
     if score < 0 or score > 100:
-        raise ValueError(f"Score out of range (0-100): {score}")
+        raise ValueError(f'score must be 0-100, got {score}')
 
     return name, score
 
 
-# Tested both ways:
-#   python -m gradebook.parsing -> runs the demo below and prints ('Demo', 75)
-#   import gradebook.parsing    -> __name__ is 'gradebook.parsing', so this block stays silent
+# Running `python -m gradebook.parsing` runs this block and prints ('Demo', 75).
+# Importing it from another file skips this block because __name__ is 'gradebook.parsing'.
 if __name__ == '__main__':
     print(parse_line('demo:75'))

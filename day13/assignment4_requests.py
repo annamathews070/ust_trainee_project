@@ -14,94 +14,99 @@ API_BASE = os.environ['API_BASE'].rstrip('/')
 
 log = logging.getLogger(__name__)
 
-# Task 2: module-level Session sharing headers and connection pool
+# Shared Session for the Task 2 service functions
 session = requests.Session()
 session.headers.update({'Accept': 'application/json'})
 
 
 def timed(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Stretch: Day 9 decorator logging call duration at DEBUG level."""
+    """Stretch: log how long a service call takes at DEBUG level."""
     @wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         start = time.perf_counter()
         result = func(*args, **kwargs)
-        elapsed = time.perf_counter() - start
-        log.debug('%s took %.3fs', func.__name__, elapsed)
+        log.debug('%s took %.3fs', func.__name__, time.perf_counter() - start)
         return result
     return wrapper
 
 
-def call_api(fn: Callable[..., requests.Response], url: str, **kwargs: Any) -> requests.Response | None:
-    """Run an HTTP call, check status, and catch request errors."""
+def safe_request(
+    method: str,
+    url: str,
+    timeout: float = 5,
+    params: dict[str, Any] | None = None,
+    payload: dict[str, Any] | None = None,
+    use_session: bool = False,
+) -> requests.Response | None:
+    """Send an HTTP request with timeout, status check, and error logging."""
+    sender = session.request if use_session else requests.request
     try:
-        resp = fn(url, **kwargs)
+        resp = sender(method, url, params=params, json=payload, timeout=timeout)
         resp.raise_for_status()
         return resp
     except requests.exceptions.Timeout:
-        log.error('API timed out: %s', url)
+        log.error('API timed out (%s)', url)
     except requests.exceptions.ConnectionError:
-        log.error('API unreachable: %s', url)
+        log.error('API unreachable (%s)', url)
     except requests.exceptions.HTTPError as e:
-        log.error('bad response: %s', e.response.status_code)
+        log.error('bad response: %s (%s)', e.response.status_code, url)
     except requests.exceptions.RequestException:
-        log.exception('unexpected HTTP failure: %s', url)
+        log.exception('unexpected HTTP failure (%s)', url)
     return None
 
 
 def run_five_verbs() -> None:
-    """Task 1: GET, GET with params, POST, PUT, DELETE, plus failure drill."""
-    resp = call_api(requests.get, f'{API_BASE}/users', timeout=5)
+    """Task 1: test GET, GET with params, POST, PUT, DELETE and failure drill."""
+    resp = safe_request('GET', f'{API_BASE}/users', timeout=5)
     if resp is not None:
         log.info('fetched %d users', len(resp.json()))
 
-    resp = call_api(requests.get, f'{API_BASE}/users', params={'id': 3}, timeout=5)
+    resp = safe_request('GET', f'{API_BASE}/users', timeout=5, params={'id': 3})
     if resp is not None:
-        users = resp.json()
-        if users:
-            log.info('user 3: %s', users[0]['name'])
+        log.info('user 3: %s', resp.json()[0]['name'])
 
-    new_post = {'title': 'Sprint 1 done', 'body': 'Day 13 requests', 'userId': 1}
-    resp = call_api(requests.post, f'{API_BASE}/posts', json=new_post, timeout=5)
+    new_post = {'title': 'Sprint 1 done', 'body': 'Day 13', 'userId': 1}
+    resp = safe_request('POST', f'{API_BASE}/posts', timeout=5, payload=new_post)
     if resp is not None:
-        log.info('created post id=%s status=%d', resp.json().get('id'), resp.status_code)
+        log.info('created post id=%s status=%d', resp.json()['id'], resp.status_code)
 
-    updated = {'id': 1, 'title': 'Sprint 1 updated', 'body': 'Day 13 requests', 'userId': 1}
-    resp = call_api(requests.put, f'{API_BASE}/posts/1', json=updated, timeout=5)
+    updated = {'id': 1, 'title': 'Updated title', 'body': 'Day 13', 'userId': 1}
+    resp = safe_request('PUT', f'{API_BASE}/posts/1', timeout=5, payload=updated)
     if resp is not None:
         log.info('updated post status=%d', resp.status_code)
 
-    resp = call_api(requests.delete, f'{API_BASE}/posts/1', timeout=5)
+    resp = safe_request('DELETE', f'{API_BASE}/posts/1', timeout=5)
     if resp is not None:
         log.info('deleted post status=%d', resp.status_code)
 
     # Failure drill: 404, Timeout, ConnectionError
-    call_api(requests.get, f'{API_BASE}/users/9999', timeout=5)
-    call_api(requests.get, API_BASE, timeout=0.001)
-    call_api(requests.get, 'https://no-such-host.invalid', timeout=5)
+    safe_request('GET', f'{API_BASE}/users/9999', timeout=5)
+    safe_request('GET', API_BASE, timeout=0.001)
+    safe_request('GET', 'https://no-such-host.invalid', timeout=5)
 
 
-# Corresponds to Sprint 4 service: get_all()
+# Sprint 4 service mapping -> get_all()
 @timed
 def get_all_users() -> list[dict]:
     """Fetch all users using the shared Session."""
-    resp = call_api(session.get, f'{API_BASE}/users', timeout=5)
+    resp = safe_request('GET', f'{API_BASE}/users', timeout=5, use_session=True)
     return resp.json() if resp is not None else []
 
 
-# Corresponds to Sprint 4 service: get_one(user_id)
+# Sprint 4 service mapping -> get_one(user_id)
 @timed
 def get_user(user_id: int) -> dict | None:
     """Fetch one user by ID using the shared Session."""
-    resp = call_api(session.get, f'{API_BASE}/users/{user_id}', timeout=5)
+    resp = safe_request('GET', f'{API_BASE}/users/{user_id}', timeout=5, use_session=True)
     return resp.json() if resp is not None else None
 
 
-# Corresponds to Sprint 4 service: create(payload)
+# Sprint 4 service mapping -> create(payload)
 @timed
 def create_post(title: str, body: str, user_id: int) -> dict:
     """Create a post using the shared Session."""
     payload = {'title': title, 'body': body, 'userId': user_id}
-    resp = call_api(session.post, f'{API_BASE}/posts', json=payload, timeout=5)
+    resp = safe_request('POST', f'{API_BASE}/posts', timeout=5, payload=payload, use_session=True)
     return resp.json() if resp is not None else {}
 
 
@@ -125,8 +130,7 @@ if __name__ == '__main__':
 
 
 # Reflection:
-# Why is a missing timeout= on a requests call a production incident waiting to happen?
-# Without timeout=, requests uses timeout=None and waits forever on the socket if a
-# server hangs or drops packets silently. That Python thread stays blocked forever, and
-# in a web app like Flask every incoming request that hits that endpoint ties up another
-# worker until all workers are stuck and the whole app stops responding.
+# Without timeout=, requests waits forever if a server hangs or drops packets.
+# That Python thread gets stuck waiting on the socket, and in a web app like Flask
+# every new request that hits that dead endpoint freezes another worker until the
+# whole server runs out of workers and stops responding.

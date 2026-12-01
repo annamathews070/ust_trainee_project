@@ -9,5 +9,6 @@ __pycache__/
 .env.*
 !.env.example
 
-# Logs
+# Logs & generated data
 *.log
+day13/data/
