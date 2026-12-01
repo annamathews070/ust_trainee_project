@@ -1,13 +1,13 @@
 class GradebookError(Exception):
-    """Base error for gradebook operations."""
+    """Base gradebook error."""
 
 
 class RecordFormatError(GradebookError):
-    """Raised when a raw record string is badly formatted."""
+    """Badly formatted record line."""
 
 
 class ScoreRangeError(GradebookError):
-    """Raised when a score is outside 0..100."""
+    """Score outside 0-100."""
 
     def __init__(self, value: int) -> None:
         self.value = value

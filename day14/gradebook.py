@@ -4,28 +4,27 @@ PASS_MARK = 60
 
 
 def parse_line(raw: str) -> tuple[str, int]:
-    """Split a 'name:score' string into (Name, score)."""
+    """Parse 'name:score' into (Name, score)."""
     if ':' not in raw:
-        raise RecordFormatError(f'missing colon in {raw!r}')
+        raise RecordFormatError(f'missing colon: {raw}')
 
-    name_part, score_part = raw.split(':', 1)
-    name = name_part.strip().title()
+    name, score_text = raw.split(':', 1)
+    name = name.strip().title()
     if not name:
-        raise RecordFormatError(f'missing name in {raw!r}')
+        raise RecordFormatError('empty name')
 
     try:
-        score = int(score_part.strip())
-    except ValueError as exc:
-        raise RecordFormatError(f'invalid score in {raw!r}') from exc
+        score = int(score_text.strip())
+    except ValueError as e:
+        raise RecordFormatError(f'bad score: {raw}') from e
 
     if not 0 <= score <= 100:
         raise ScoreRangeError(score)
-
     return name, score
 
 
 def grade(score: int) -> str:
-    """Turn a 0..100 score into a letter grade."""
+    """Convert score to letter grade."""
     if not 0 <= score <= 100:
         raise ScoreRangeError(score)
     if score >= 90:
@@ -34,6 +33,4 @@ def grade(score: int) -> str:
         return 'B'
     if score >= 70:
         return 'C'
-    if score >= PASS_MARK:
-        return 'D'
-    return 'F'
+    return 'D' if score >= PASS_MARK else 'F'
